@@ -1,0 +1,117 @@
+{
+  "attribution": "(c) OpenStreetMap contributors, ODbL",
+  "fetchedAt": "2026-12-01T22:09:25.291Z",
+  "center": {
+    "lat": 32.074,
+    "lng": 72.6861
+  },
+  "radiusM": 20000,
+  "stations": [],
+  "hospitals": [
+    {
+      "name": "Cheema Heart Centre",
+      "lat": 32.0802695,
+      "lng": 72.6817914,
+      "city": "Sargodha",
+      "specialties": [
+        "general"
+      ],
+      "totalBeds": 50,
+      "availableBeds": 5,
+      "hasTrauma": false,
+      "osmId": "way/229702690"
+    },
+    {
+      "name": "Fatima Jinnah Hospital",
+      "lat": 32.0672986,
+      "lng": 72.6912809,
+      "city": "Sargodha",
+      "specialties": [
+        "general"
+      ],
+      "totalBeds": 50,
+      "availableBeds": 5,
+      "hasTrauma": false,
+      "osmId": "way/353538462"
+    },
+    {
+      "name": "khawaja Arshad Hospital",
+      "lat": 32.0801685,
+      "lng": 72.693563,
+      "city": "Sargodha",
+      "specialties": [
+        "specialist_pediatrician",
+        "pediatric"
+      ],
+      "totalBeds": 50,
+      "availableBeds": 5,
+      "hasTrauma": true,
+      "osmId": "node/5693436421"
+    },
+    {
+      "name": "Rabia International Hospital",
+      "lat": 32.0823616,
+      "lng": 72.6947164,
+      "city": "Sargodha",
+      "specialties": [
+        "general"
+      ],
+      "totalBeds": 50,
+      "availableBeds": 5,
+      "hasTrauma": false,
+      "osmId": "node/5693436422"
+    },
+    {
+      "name": "PAF Hospital",
+      "lat": 32.0563502,
+      "lng": 72.6805041,
+      "city": "Sargodha",
+      "specialties": [
+        "general"
+      ],
+      "totalBeds": 50,
+      "availableBeds": 5,
+      "hasTrauma": false,
+      "osmId": "node/4320650680"
+    },
+    {
+      "name": "Emergency unit of hosp.",
+      "lat": 32.0801952,
+      "lng": 72.6637972,
+      "city": "Sargodha",
+      "specialties": [
+        "general"
+      ],
+      "totalBeds": 50,
+      "availableBeds": 5,
+      "hasTrauma": true,
+      "osmId": "node/6873691485"
+    },
+    {
+      "name": "DHQ SARGODAH",
+      "lat": 32.0817884,
+      "lng": 72.6629115,
+      "city": "Sargodha",
+      "specialties": [
+        "general"
+      ],
+      "totalBeds": 50,
+      "availableBeds": 5,
+      "hasTrauma": true,
+      "osmId": "node/6872788686"
+    },
+    {
+      "name": "civil",
+      "lat": 32.057643,
+      "lng": 72.7028817,
+      "city": "Sargodha",
+      "specialties": [
+        "general"
+      ],
+      "totalBeds": 50,
+      "availableBeds": 5,
+      "hasTrauma": false,
+      "osmId": "node/6861926085"
+    }
+  ]
+}

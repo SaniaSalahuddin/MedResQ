@@ -1,0 +1,29 @@
+{
+  "name": "resq-sim",
+  "version": "1.0.0",
+  "description": "ResQ-Sim: simulated emergency-services platform (dispatch control center + ambulance simulator) for the MedResQ project",
+  "main": "src/server.js",
+  "scripts": {
+    "start": "node src/server.js",
+    "dev": "node --watch src/server.js",
+    "seed": "node src/seed.js",
+    "test:smoke": "node scripts/smoke-test.js",
+    "fetch-osm": "node scripts/fetch-osm.js"
+  },
+  "license": "ISC",
+  "dependencies": {
+    "bcryptjs": "^3.0.2",
+    "cors": "^2.8.5",
+    "dotenv": "^18.0.10",
+    "express": "^5.1.0",
+    "helmet": "^8.1.0",
+    "jsonwebtoken": "^9.0.2",
+    "mongoose": "^9.12.1",
+    "morgan": "^1.10.0",
+    "socket.io": "^4.8.1"
+  },
+  "devDependencies": {
+    "mongodb-memory-server": "^11.3.0",
+    "socket.io-client": "^4.8.1"
+  }
+}

@@ -1,0 +1,196 @@
+openapi: 3.0.3
+info:
+  title: ResQ-Sim API
+  version: 1.0.0
+  description: |
+    Simulated emergency-services platform used by MedResQ.
+    **This is a simulation, not a real emergency service. For a real emergency call 1122.**
+servers:
+  - url: http://localhost:5001/api/v1
+components:
+  securitySchemes:
+    apiKey: { type: apiKey, in: header, name: X-API-Key }
+    bearer: { type: http, scheme: bearer, bearerFormat: JWT }
+  schemas:
+    Status:
+      type: string
+      enum: [CREATED, RECEIVED, ACCEPTED, AMBULANCE_ASSIGNED, EN_ROUTE_TO_SCENE, ARRIVED_AT_SCENE, TRANSPORTING, ARRIVED_AT_HOSPITAL, COMPLETED, REJECTED, REASSIGNED, CANCELLED, TIMED_OUT, FALSE_ALARM]
+    Error:
+      type: object
+      properties: { error: { type: string }, message: { type: string } }
+    IncidentCreate:
+      type: object
+      required: [location]
+      properties:
+        externalId: { type: string, description: MedResQ's own report id }
+        reporter: { type: object, properties: { name: { type: string }, phone: { type: string } } }
+        location:
+          type: object
+          required: [lat, lng]
+          properties:
+            lat: { type: number }
+            lng: { type: number }
+            address: { type: string }
+            accuracyM: { type: number }
+        victimCount: { type: integer, minimum: 1, default: 1 }
+        consciousness: { type: string, enum: [conscious, unconscious, unknown] }
+        priority: { type: string, enum: [P1, P2, P3], description: Optional; computed from AI severity if omitted }
+        ai:
+          type: object
+          properties:
+            woundType: { type: string }
+            severity: { type: string, enum: [Mild, Moderate, Severe] }
+            confidence: { type: number }
+            transcript: { type: string }
+            transcriptEn: { type: string }
+            entities:
+              type: object
+              properties:
+                injuryType: { type: string }
+                reportedSeverity: { type: string }
+                panicIndicators: { type: array, items: { type: string } }
+        media:
+          type: object
+          properties: { imageUrl: { type: string }, audioUrl: { type: string } }
+    IncidentCreated:
+      type: object
+      properties:
+        id: { type: string }
+        status: { $ref: '#/components/schemas/Status' }
+        priority: { type: string }
+        trackingToken: { type: string, description: Use with Socket.IO to follow this incident }
+        simulated: { type: boolean }
+        notice: { type: string }
+paths:
+  /auth/login:
+    post:
+      summary: Dispatcher login
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties: { username: { type: string }, password: { type: string } }
+      responses:
+        '200': { description: JWT issued }
+        '401': { description: Wrong credentials }
+  /incidents:
+    post:
+      summary: Submit an incident (MedResQ -> ResQ-Sim)
+      security: [{ apiKey: [] }]
+      parameters:
+        - { name: Idempotency-Key, in: header, schema: { type: string }, description: Retried requests with the same key return the same incident }
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/IncidentCreate' } } }
+      responses:
+        '201': { description: Created, content: { application/json: { schema: { $ref: '#/components/schemas/IncidentCreated' } } } }
+        '200': { description: Duplicate Idempotency-Key; existing incident returned }
+        '400': { description: Validation error }
+        '401': { description: Missing or wrong API key }
+    get:
+      summary: List incidents (dispatcher)
+      security: [{ bearer: [] }]
+      parameters:
+        - { name: status, in: query, schema: { $ref: '#/components/schemas/Status' } }
+        - { name: active, in: query, schema: { type: boolean } }
+        - { name: limit, in: query, schema: { type: integer, maximum: 500 } }
+      responses:
+        '200': { description: List }
+  /incidents/{id}:
+    get:
+      summary: Incident detail with dispatch, route and event log
+      security: [{ apiKey: [] }, { bearer: [] }]
+      parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
+      responses:
+        '200': { description: Detail }
+        '404': { description: Not found }
+  /incidents/{id}/candidates:
+    get:
+      summary: Nearest available ambulances and suggested hospitals
+      security: [{ bearer: [] }]
+      parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
+      responses:
+        '200': { description: Candidates }
+  /incidents/{id}/accept:
+    post:
+      summary: Dispatcher accepts (RECEIVED -> ACCEPTED)
+      security: [{ bearer: [] }]
+      parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
+      responses: { '200': { description: OK }, '409': { description: Invalid transition } }
+  /incidents/{id}/reject:
+    post:
+      summary: Dispatcher rejects
+      security: [{ bearer: [] }]
+      parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
+      requestBody:
+        content: { application/json: { schema: { type: object, properties: { reason: { type: string } } } } }
+      responses: { '200': { description: OK }, '409': { description: Invalid transition } }
+  /incidents/{id}/cancel:
+    post:
+      summary: Cancel (reporter via API key, or dispatcher). Not possible once the ambulance is at the scene.
+      security: [{ apiKey: [] }, { bearer: [] }]
+      parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
+      responses: { '200': { description: OK }, '409': { description: Invalid transition } }
+  /incidents/{id}/false-alarm:
+    post:
+      summary: Mark as false alarm
+      security: [{ bearer: [] }]
+      parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
+      responses: { '200': { description: OK }, '409': { description: Invalid transition } }
+  /dispatches:
+    post:
+      summary: Assign an ambulance (omitted ids = nearest suitable)
+      security: [{ bearer: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [incidentId]
+              properties: { incidentId: { type: string }, ambulanceId: { type: string }, hospitalId: { type: string } }
+      responses:
+        '201': { description: Dispatch created }
+        '409': { description: Incident not ACCEPTED/REASSIGNED, or no ambulance available }
+  /dispatches/{id}/scenario:
+    post:
+      summary: Demo control panel (traffic, breakdown, clear)
+      security: [{ bearer: [] }]
+      parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                action: { type: string, enum: [traffic, breakdown, clear] }
+                factor: { type: number, description: 'traffic: speed factor, e.g. 0.4' }
+                atPct: { type: number, description: 'breakdown: fraction of the leg, 0..1' }
+      responses: { '200': { description: OK } }
+  /ambulances: { get: { summary: List ambulances, security: [{ bearer: [] }], responses: { '200': { description: OK } } } }
+  /hospitals: { get: { summary: List hospitals, security: [{ bearer: [] }], responses: { '200': { description: OK } } } }
+  /stations: { get: { summary: List stations, security: [{ bearer: [] }], responses: { '200': { description: OK } } } }
+  /admin/settings:
+    get: { summary: Read runtime settings, security: [{ bearer: [] }], responses: { '200': { description: OK } } }
+    patch:
+      summary: Change runtime settings (admin only)
+      security: [{ bearer: [] }]
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                autoAssign: { type: boolean }
+                autoReject: { type: boolean }
+                speedMultiplier: { type: number }
+                ackTimeoutSec: { type: number }
+                webhookFailureRate: { type: number, description: '0..1 failure injection' }
+                webhookMaxAttempts: { type: integer }
+                webhookBaseDelayMs: { type: number }
+      responses: { '200': { description: OK }, '400': { description: Invalid value } }
+  /admin/webhook-logs: { get: { summary: Webhook delivery log (admin), security: [{ bearer: [] }], responses: { '200': { description: OK } } } }
+  /admin/reset: { post: { summary: Wipe incidents and reseed (admin), security: [{ bearer: [] }], responses: { '200': { description: OK } } } }
+  /metrics: { get: { summary: Timing, ETA error and webhook delivery metrics for evaluation, security: [{ bearer: [] }], responses: { '200': { description: OK } } } }
