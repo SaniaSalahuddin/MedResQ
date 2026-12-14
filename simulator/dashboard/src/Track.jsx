@@ -10,10 +10,14 @@ export default function Track({id,token}){
     const s=io(API,{auth:{incidentId:id,trackingToken:token}});
     s.on('subscribed',()=>setConn(true));s.on('disconnect',()=>setConn(false));
     s.on('incident:status',e=>setStatus(e.status));
-    s.on('dispatch:assigned',e=>{setCall(e.callSign||'');if(e.route?.length>1){if(m.route)m.map.removeLayer(m.route);m.route=L.polyline(e.route,{color:'#2f8dff',weight:5,dashArray:'12 10'}).addTo(m.map);m.map.fitBounds(m.route.getBounds(),{padding:[60,60]})}});
-    s.on('ambulance:position',e=>{setCall(e.callSign||'');setLive({eta:e.etaSeconds,pct:e.progressPct,phase:e.phase});
-      if(!m.amb)m.amb=L.marker([e.lat,e.lng],{icon:L.divIcon({className:'amb busy',html:'<div>'+AMB_SVG+'</div>',iconSize:[24,44]})}).addTo(m.map);
-      m.amb.setLatLng([e.lat,e.lng]);const d=m.amb.getElement()?.firstChild;if(d)d.style.transform=`rotate(${e.heading||0}deg)`;m.map.panTo([e.lat,e.lng],{animate:true})});
+    s.on('dispatch:assigned',e=>{if(e.status)setStatus(e.status);setCall(e.callSign||'');setLive(o=>({...o,eta:e.etaSeconds,pct:e.leg==='TO_HOSPITAL'?0:(e.progressPct??o?.pct??0),phase:e.phase||o?.phase}));if(e.route?.length>1){if(m.route)m.map.removeLayer(m.route);m.route=L.polyline(e.route,{color:'#2f8dff',weight:5,dashArray:'12 10'}).addTo(m.map);m.map.fitBounds(m.route.getBounds(),{padding:[60,60]})}});
+    s.on('ambulance:position',e=>{if(e.status)setStatus(e.status);setCall(e.callSign||'');setLive({eta:e.etaSeconds,pct:e.progressPct,phase:e.phase,dwell:e.dwellRemainingS});
+      if(!m.amb)m.amb=L.marker([e.lat,e.lng],{icon:L.divIcon({className:'amb busy',html:'<div>'+AMB_SVG+'</div>',iconSize:[24,44]}),zIndexOffset:1000}).addTo(m.map);
+      const from=m.amb.getLatLng(),to=L.latLng(e.lat,e.lng),start=performance.now(),duration=900;
+      if(m.moveFrame)cancelAnimationFrame(m.moveFrame);
+      const move=now=>{const k=Math.min((now-start)/duration,1),ease=k*k*(3-2*k);m.amb.setLatLng([from.lat+(to.lat-from.lat)*ease,from.lng+(to.lng-from.lng)*ease]);if(k<1)m.moveFrame=requestAnimationFrame(move)};
+      m.moveFrame=requestAnimationFrame(move);
+      const d=m.amb.getElement()?.firstChild;if(d)d.style.transform=`rotate(${e.heading||0}deg)`;m.map.panTo([e.lat,e.lng],{animate:true,duration:.9})});
     return()=>{s.close();m.map.remove()}},[]);
   const ph=live?.phase,closed=['REJECTED','CANCELLED','FALSE_ALARM','TIMED_OUT'].includes(status);
   let idx=0,title='Your report was received',sub='A dispatcher is reviewing your case.';

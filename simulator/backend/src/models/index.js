@@ -142,6 +142,12 @@ const dispatchSchema = new Schema(
       breakdownAtPct: { type: Number, default: null }, // e.g. 0.4 = breaks down at 40% of leg
     },
     assignedBy: String,
+    emailNotification: {
+      status: { type: String, enum: ['skipped', 'sent', 'failed'], default: 'skipped' },
+      recipient: String,
+      sentAt: Date,
+      error: String,
+    },
   },
   { timestamps: true }
 );

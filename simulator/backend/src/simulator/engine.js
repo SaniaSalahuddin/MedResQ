@@ -157,6 +157,7 @@ async function startTransport(inc, d, amb) {
   d.progressM = 0;
   d.phase = 'TO_HOSPITAL';
   d.etaSeconds = Math.round(route.distanceM / svc.ambulanceSpeedMps());
+  await amb.save();
   await d.save();
   await svc.transition(inc, 'TRANSPORTING', {
     actor: 'simulator',
@@ -179,8 +180,11 @@ async function startTransport(inc, d, amb) {
     route: route.points,
     routeSource: route.source,
     leg: 'TO_HOSPITAL',
+    phase: 'TO_HOSPITAL',
+    status: inc.status,
     hospital: { id: hospital._id, name: hospital.name, lat: hospital.lat, lng: hospital.lng },
   });
+  emitPosition(inc, d, amb);
 }
 
 async function completeAtHospital(inc, d, amb) {
@@ -270,4 +274,30 @@ function stop() {
   timer = null;
 }
 
-module.exports = { start, stop, tick, applyScenario };
+async function repairStaleCompletedDispatches() {
+  const stale = await Dispatch.find({ phase: 'TO_HOSPITAL' }).populate('hospitalId').populate('ambulanceId');
+  let repaired = 0;
+  for (const d of stale) {
+    const inc = await Incident.findById(d.incidentId);
+    if (!inc || inc.status !== 'COMPLETED') continue;
+    d.phase = 'DONE';
+    d.active = false;
+    d.progressM = d.route?.distanceM || d.progressM;
+    d.etaSeconds = 0;
+    await d.save();
+    if (d.ambulanceId) {
+      const amb = d.ambulanceId;
+      amb.status = 'AVAILABLE';
+      amb.currentDispatchId = null;
+      if (d.hospitalId) {
+        amb.lat = d.hospitalId.lat;
+        amb.lng = d.hospitalId.lng;
+      }
+      await amb.save();
+    }
+    repaired++;
+  }
+  if (repaired) console.log(`[sim] repaired ${repaired} stale completed transport dispatch(es)`);
+}
+
+module.exports = { start, stop, tick, applyScenario, repairStaleCompletedDispatches };

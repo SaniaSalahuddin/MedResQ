@@ -96,28 +96,44 @@ async function candidateAmbulances(incident, { excludeAmbulanceIds = [] } = {}) 
 }
 
 /** Nearest hospital with free beds; severe cases prefer a trauma-capable one. */
+
+/**
+ * Find hospitals ordered by straight-line distance from the incident.
+ * Uses the current Hospital schema:
+ * name, lat, lng, specialties.
+ */
 async function candidateHospitals(incident) {
-  const all = await Hospital.find({ availableBeds: { $gt: 0 } });
-  const needsTrauma = incident.ai && incident.ai.severity === 'Severe';
+  const all = await Hospital.find();
+
+  const point = incident.location;
+
+  if (
+    typeof point?.lat !== 'number' ||
+    typeof point?.lng !== 'number'
+  ) {
+    throw new Error('Valid incident location is required.');
+  }
+
   return all
-    .map((h) => {
-      const distM = haversineM(h, incident.location) * 1.3;
+    .filter((hospital) =>
+      Number.isFinite(hospital.lat) &&
+      Number.isFinite(hospital.lng)
+    )
+    .map((hospital) => {
+      const distM = haversineM(hospital, point);
+
       return {
-        hospitalId: h._id,
-        name: h.name,
-        lat: h.lat,
-        lng: h.lng,
+        hospitalId: hospital._id,
+        name: hospital.name,
+        lat: hospital.lat,
+        lng: hospital.lng,
         distanceKm: +(distM / 1000).toFixed(2),
-        availableBeds: h.availableBeds,
-        hasTrauma: h.hasTrauma,
-        specialties: h.specialties,
-        // trauma-capable hospitals rank first for severe cases, then by distance
-        _rank: (needsTrauma && !h.hasTrauma ? 1e9 : 0) + distM,
+        specialties: hospital.specialties || []
       };
     })
-    .sort((x, y) => x._rank - y._rank)
-    .map(({ _rank, ...rest }) => rest);
+    .sort((a, b) => a.distanceKm - b.distanceKm);
 }
+
 
 // ---------------------------------------------------------------- intake
 
@@ -305,6 +321,9 @@ async function assignAmbulance(id, { ambulanceId, hospitalId, excludeAmbulanceId
     etaSeconds: predicted,
     route: route.points,
     routeSource: route.source,
+    leg: 'TO_SCENE',
+    phase: 'TO_SCENE',
+    status: inc.status,
     hospital: hospital ? { id: hospital._id, name: hospital.name, lat: hospital.lat, lng: hospital.lng } : null,
   });
   return { incident: inc, dispatch };
@@ -334,6 +353,7 @@ async function detail(id) {
       routeSource: dispatch.route && dispatch.route.source,
       ambulance: amb && { id: amb._id, callSign: amb.callSign, lat: amb.lat, lng: amb.lng, heading: amb.heading, status: amb.status },
       hospital: hosp && { id: hosp._id, name: hosp.name, lat: hosp.lat, lng: hosp.lng },
+      emailNotification: dispatch.emailNotification || { status: 'skipped' },
       scenario: dispatch.scenario,
     };
   }

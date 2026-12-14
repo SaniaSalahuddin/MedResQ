@@ -5,8 +5,11 @@ const settingsLib = require('../lib/settings');
 const svc = require('../services/incidentService');
 const engine = require('../simulator/engine');
 const { seed } = require('../seed');
+const realtime = require('../services/realtime');
 const { Incident, Ambulance, Hospital, Station, User, Dispatch, StatusEvent, WebhookLog, TERMINAL } = require('../models');
-
+const {
+  sendHospitalNotification
+} = require('../services/emailService');
 const router = express.Router();
 
 // ---------------------------------------------------------------- auth
@@ -78,12 +81,103 @@ router.post('/incidents/:id/false-alarm', requireJwt(), async (req, res) => {
 
 // ---------------------------------------------------------------- dispatch
 // Dispatcher assigns an ambulance. ambulanceId / hospitalId optional: omitted => nearest suitable.
-router.post('/dispatches', requireJwt(), async (req, res) => {
-  const { incidentId, ambulanceId, hospitalId } = req.body || {};
-  if (!incidentId) return res.status(400).json({ error: 'validation', message: 'incidentId is required' });
-  const { dispatch } = await svc.assignAmbulance(incidentId, { ambulanceId, hospitalId }, { actor: actorOf(req) });
-  res.status(201).json({ id: dispatch._id, incident: await svc.detail(incidentId) });
+
+router.post('/dispatches', requireJwt(), async (req, res, next) => {
+  try {
+    const { incidentId, ambulanceId, hospitalId } = req.body || {};
+
+    if (!incidentId) {
+      return res.status(400).json({
+        error: 'validation',
+        message: 'incidentId is required'
+      });
+    }
+
+    // Assign ambulance and hospital
+    const { dispatch } = await svc.assignAmbulance(
+      incidentId,
+      { ambulanceId, hospitalId },
+      { actor: actorOf(req) }
+    );
+
+    // Get updated incident details
+    const incident = await svc.detail(incidentId);
+
+    const hospital = incident?.dispatch?.hospital;
+
+    let notification = {
+      channel: 'email',
+      status: 'skipped'
+    };
+
+    // Send notification to configured email
+    if (hospital) {
+      try {
+        const loc = incident.location || {};
+
+        await sendHospitalNotification({
+          hospitalName: hospital.name,
+          incidentId: String(incident._id),
+
+          emergencyType:
+            incident.ai?.emergencyType ||
+            incident.ai?.injuryType ||
+            incident.ai?.woundType ||
+            'Emergency incident',
+
+          severity:
+            incident.ai?.severity ||
+            incident.priority ||
+            'Not specified',
+
+          location:
+            loc.address ||
+            loc.label ||
+            'GPS coordinates attached',
+
+          latitude: loc.lat,
+          longitude: loc.lng
+        });
+
+        notification.status = 'sent';
+        dispatch.emailNotification = {
+          status: 'sent',
+          recipient: process.env.HOSPITAL_NOTIFICATION_EMAIL,
+          sentAt: new Date()
+        };
+        await dispatch.save();
+        realtime.toIncident(incidentId, 'hospital:notification', {
+          incidentId: String(incidentId),
+          hospitalName: hospital.name,
+          status: 'sent',
+          recipient: process.env.HOSPITAL_NOTIFICATION_EMAIL
+        });
+
+      } catch (emailError) {
+        notification.status = 'failed';
+        notification.error = emailError.message;
+        dispatch.emailNotification = { status: 'failed', error: emailError.message };
+        await dispatch.save();
+        realtime.toIncident(incidentId, 'hospital:notification', {
+          incidentId: String(incidentId),
+          hospitalName: hospital.name,
+          status: 'failed',
+          error: emailError.message
+        });
+      }
+    }
+
+    return res.status(201).json({
+      id: dispatch._id,
+      incident,
+      notification
+    });
+
+  } catch (error) {
+    next(error);
+  }
 });
+
 
 // Demo control panel: traffic / breakdown / clear
 router.post('/dispatches/:id/scenario', requireJwt(), async (req, res) => {

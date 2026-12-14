@@ -1,6 +1,7 @@
 const { Server } = require('socket.io');
 const config = require('../config');
 const { verifyJwt, timingSafeEqualStr } = require('../lib/auth');
+const { unflatten } = require('../lib/geo');
 
 let io = null;
 
@@ -42,13 +43,55 @@ function init(httpServer) {
 
     if (role === 'reporter') {
       // verify the tracking token against the incident before joining its room
-      const { Incident } = require('../models');
+      const { Incident, Dispatch } = require('../models');
       const { incidentId, trackingToken } = socket.data.pending;
       try {
         const inc = await Incident.findById(incidentId).select('+trackingToken');
         if (inc && timingSafeEqualStr(inc.trackingToken, trackingToken)) {
           socket.join(`incident:${incidentId}`);
           socket.emit('subscribed', { incidentId });
+          socket.emit('incident:status', {
+            incidentId: String(inc._id),
+            status: inc.status,
+            priority: inc.priority,
+            at: new Date().toISOString(),
+          });
+
+          const dispatch = await Dispatch.findOne({ incidentId: inc._id }).sort({ createdAt: -1 })
+            .populate('ambulanceId').populate('hospitalId');
+          if (dispatch && dispatch.active) {
+            const ambulance = dispatch.ambulanceId;
+            const hospital = dispatch.hospitalId;
+            const route = unflatten(dispatch.route?.coords || []);
+            socket.emit('dispatch:assigned', {
+              incidentId: String(inc._id),
+              dispatchId: String(dispatch._id),
+              callSign: ambulance?.callSign || dispatch.ambulanceId?.callSign || '',
+              etaSeconds: dispatch.etaSeconds,
+              route,
+              routeSource: dispatch.route?.source,
+              leg: dispatch.phase === 'TO_HOSPITAL' ? 'TO_HOSPITAL' : dispatch.phase === 'AT_SCENE' ? 'AT_SCENE' : 'TO_SCENE',
+              phase: dispatch.phase,
+              status: inc.status,
+              hospital: hospital ? { id: hospital._id, name: hospital.name, lat: hospital.lat, lng: hospital.lng } : null,
+            });
+            if (ambulance) {
+              socket.emit('ambulance:position', {
+                incidentId: String(inc._id),
+                dispatchId: String(dispatch._id),
+                callSign: ambulance.callSign,
+                lat: ambulance.lat,
+                lng: ambulance.lng,
+                heading: ambulance.heading,
+                phase: dispatch.phase,
+                status: inc.status,
+                etaSeconds: dispatch.etaSeconds,
+                dwellRemainingS: Math.max(Math.round(dispatch.dwellRemainingS || 0), 0),
+                progressPct: Math.round((dispatch.progressM / (dispatch.route?.distanceM || 1)) * 100),
+                at: new Date().toISOString(),
+              });
+            }
+          }
         } else {
           socket.emit('error', { message: 'invalid tracking token' });
           socket.disconnect(true);
