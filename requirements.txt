@@ -1,0 +1,12 @@
+torch==2.8.0
+torchvision==0.23.0
+pytorchvideo==0.1.5
+fvcore==0.1.5.post20221221
+numpy
+opencv-python-headless
+fastapi
+uvicorn[standard]
+python-multipart
+pydantic>=2
+python-dotenv
+imageio-ffmpeg

@@ -1,0 +1,6 @@
+services:
+  cctv:
+    build: .
+    ports: ["127.0.0.1:8000:8000"]   # keep local; put an HTTPS reverse proxy in front for remote access
+    volumes: ["./data:/srv/data", "./models:/srv/models:ro"]
+    restart: unless-stopped
