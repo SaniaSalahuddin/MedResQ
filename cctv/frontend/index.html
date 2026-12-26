@@ -1,0 +1,161 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>MedResQ CCTV</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <div id="app" hidden>
+    <header>
+      <div class="brand">
+        <span class="mark" aria-hidden="true">MR</span>
+        <div>
+          <strong>MedResQ CCTV</strong>
+          <small>Accident detection</small>
+        </div>
+      </div>
+      <nav>
+        <button data-view="live" aria-current="page">Live</button>
+        <button data-view="alerts">Alerts <span id="badge" class="badge" hidden></span></button>
+        <button data-view="history">History</button>
+        <button data-view="cameras">Cameras</button>
+        <button data-view="videos">Videos</button>
+        <button data-view="settings">Settings</button>
+      </nav>
+      <span id="dispatcher" class="pill">Checking link…</span>
+      <span id="conn" class="muted">connecting…</span>
+      <button id="sound">Enable sound</button>
+    </header>
+    <div id="banner" class="banner" role="alert" hidden></div>
+
+    <main>
+      <section data-panel="live">
+        <div class="intro">
+          <div>
+            <h1>Live wall</h1>
+            <p class="muted">A detected accident is sent straight to ResQ-Sim with the snapshot, confidence, priority, and map pin.</p>
+          </div>
+          <div class="stats" id="liveStats"></div>
+        </div>
+        <div id="sectors" class="sectors">
+          <section class="sector">
+            <div class="sector-head">
+              <div>
+                <p class="eyebrow">Product</p>
+                <h2>Production cameras</h2>
+              </div>
+              <button type="button" id="gotoCameras">Add camera</button>
+            </div>
+            <div id="wallLive" class="wall"></div>
+          </section>
+        </div>
+      </section>
+
+      <section data-panel="alerts" hidden>
+        <div class="intro">
+          <div>
+            <h1>Review queue</h1>
+            <p class="muted">Your four latest alerts. Check each one and mark it. Older alerts are in History.</p>
+          </div>
+        </div>
+        <div class="toolbar">
+          <label>Show <select id="filter">
+            <option value="">All</option><option value="new">Unreviewed</option>
+            <option value="confirmed">Confirmed</option><option value="false_alarm">False alarms</option>
+          </select></label>
+          <a href="/api/alerts.csv">Export CSV</a>
+        </div>
+        <div id="alertList" class="alerts"></div>
+      </section>
+
+      <section data-panel="history" hidden>
+        <h1>History</h1>
+        <p class="muted">Every saved alert, newest first.</p>
+        <div id="historyList" class="history"></div>
+      </section>
+
+      <section data-panel="cameras" hidden>
+        <div class="split">
+          <form id="addCamera" class="card">
+            <p class="eyebrow">Product cameras</p>
+            <h2>Add a live camera</h2>
+            <p class="muted">RTSP streams and webcams used in the product. This list is separate from uploaded test videos.</p>
+            <label>Name <input id="camName" required maxlength="60" placeholder="Main junction, north"></label>
+            <label>Stream URL or webcam <input id="camSource" placeholder="rtsp://user:pass@192.168.1.10:554/stream1  or  webcam:0"></label>
+            <div class="pair">
+              <label>Latitude <input id="camLat" type="number" min="-90" max="90" step="any" placeholder="32.0836"></label>
+              <label>Longitude <input id="camLng" type="number" min="-180" max="180" step="any" placeholder="72.6711"></label>
+            </div>
+            <p class="muted">Both coordinates are required before a detection can be placed on the ResQ-Sim map.</p>
+            <div class="actions">
+              <button type="button" id="camSample">Use sample location</button>
+              <button class="primary">Add camera</button>
+            </div>
+            <p class="error" id="camError" role="alert"></p>
+          </form>
+          <div>
+            <div class="card aside">
+              <h2>What a live camera sends</h2>
+              <ol class="steps">
+                <li>Frames are scored about every 2 seconds of video.</li>
+                <li>A score over the threshold opens an alert and saves a snapshot.</li>
+                <li>The alert is posted to ResQ-Sim with the camera name, coordinates, confidence, and snapshot.</li>
+                <li>The dispatcher accepts the case and assigns the nearest ambulance.</li>
+              </ol>
+            </div>
+            <div id="camList"></div>
+          </div>
+        </div>
+      </section>
+
+      <section data-panel="videos" hidden>
+        <h1>Analyze a video</h1>
+        <p class="muted">Set the accident location, then choose a recording. Analysis starts straight away.</p>
+        <div class="split">
+          <div class="card">
+            <h2>1. Location</h2>
+            <div class="pair">
+              <label>Latitude <input id="videoLat" type="number" step="any" placeholder="32.0836"></label>
+              <label>Longitude <input id="videoLng" type="number" step="any" placeholder="72.6711"></label>
+            </div>
+            <button type="button" id="videoSample">Use sample location</button>
+            <h2>2. Video</h2>
+            <form id="uploadVideo">
+              <input type="file" id="upload" accept=".mp4,.avi,.mov,.mkv" aria-label="Video file" required>
+              <button class="primary">Upload and analyze</button>
+            </form>
+            <p class="ok" id="videoStatus" role="status"></p>
+            <p class="error" id="uploadError" role="alert"></p>
+          </div>
+          <div>
+            <h2>3. Result</h2>
+            <div id="wallUpload" class="wall"></div>
+          </div>
+        </div>
+        <h2>Previous videos</h2>
+        <div id="videoList" class="stack"></div>
+      </section>
+
+      <section data-panel="settings" hidden>
+        <form id="settings" class="card">
+          <p class="eyebrow">Detection</p>
+          <h2>How quickly an alert fires</h2>
+          <label>Alert threshold <output id="thrOut"></output>
+            <input type="range" id="threshold" min="0.05" max="0.99" step="0.01"></label>
+          <p class="muted">Higher means fewer false alarms and more missed accidents. 0.90 and above is sent to the simulator as P1.</p>
+          <label>Windows in a row needed <input type="number" id="confirm" min="1" max="5" required></label>
+          <p class="muted">Used by production cameras. Uploaded videos alert on the first window over the threshold, with no cooldown.</p>
+          <label>Cooldown, seconds <input type="number" id="cooldown" min="0" max="600" required></label>
+          <p class="muted">Quiet time after an alert on a production camera. Uploaded videos ignore this and can raise the next accident immediately.</p>
+          <button class="primary">Save</button>
+          <p id="saved" class="ok" role="status"></p>
+          <p class="muted" id="modelInfo"></p>
+        </form>
+      </section>
+    </main>
+  </div>
+  <script src="app.js"></script>
+</body>
+</html>
